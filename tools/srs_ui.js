@@ -103,7 +103,7 @@
  $('studyExport').onclick=()=>{
   const rows=[['Lemma key','Headword','Phase','Reviews','Lapses','Interval days','Ease','Last grade','Last reviewed ISO','Next due ISO','Suspended','Review history JSON']];
   for(const [key,r] of Object.entries(studyRecords)){
-   const w=words.find(word=>studyKey(word)===key);
+   const w=mixedCards.find(card=>card.practiceId===key.replace(/§reverse$/,''))||words.find(word=>pubKey(word)===key.replace(/§reverse$/,''));
    rows.push([key,w?.word||'Paradigm card',r.phase||'legacy',r.reps,r.lapses,r.interval||'',
     r.ease||'',r.lastGrade||'',r.last?new Date(r.last).toISOString():'',r.due?new Date(r.due).toISOString():'',
     r.suspended?'yes':'no',JSON.stringify(r.history||[])]);

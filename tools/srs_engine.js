@@ -107,11 +107,12 @@ function storeSession(){
  try{sessionStorage.setItem(SESSION_KEY,JSON.stringify([...sessionRetries]));}catch{}
 }
 function retryReady(key,now){const r=sessionRetries.get(key);return !!r&&r.at<=now;}
+function vocabulary(){return typeof studyWords==='function'?studyWords():words}
 function waiting(mode,now=Date.now()){
  const filter=$(mode==='words'?'studySubset':'drillSubset').value;
  if(filter==='all')return null;
  const keys=[];
- if(mode==='words')for(const w of words)if(w.word&&w.meaning)keys.push(studyKey(w));
+ if(mode==='words')for(const w of vocabulary())if(w.word&&w.meaning)keys.push(studyKey(w));
  else for(const [lemma,m] of Object.entries(FULL_VERB_PARADIGMS)){
   if($('drillVerb').value!=='all'&&$('drillVerb').value!==lemma)continue;
   for(let ti=0;ti<($('drillScope').value==='core'?4:10);ti++)for(let pi=0;pi<6;pi++){
@@ -127,7 +128,7 @@ function waiting(mode,now=Date.now()){
  }
  return count?{count,next}:null;
 }
-function clearSession(){sessionRetries.clear();storeSession();}
+function clearSession(){undo=null;excluded.clear();sessionRetries.clear();storeSession();}
 
 function allowed(key,r,filter,stats,now){
  if(phase(r)==='suspended'||r?.suspended||excluded.has(key))return false;
@@ -151,7 +152,7 @@ function sort(a,b,ka,kb){
 }
 function queueWords(now=Date.now()){
  const stats=usage(studyRecords,now),filter=$('studySubset').value;
- const list=words.filter(w=>w.word&&w.meaning&&allowed(studyKey(w),studyRecords[studyKey(w)],filter,stats,now))
+ const list=vocabulary().filter(w=>w.word&&w.meaning&&allowed(studyKey(w),studyRecords[studyKey(w)],filter,stats,now))
   .sort((a,b)=>sort(a.word,b.word,studyRecords[studyKey(a)],studyRecords[studyKey(b)]));
  if(filter==='all')return list;
  let remaining=Math.max(0,opts.newLimit-stats.introduced);
@@ -249,8 +250,13 @@ function exportAnki(paradigms=false){
     const back='<strong>'+safe(model.cells[ti][pi])+'</strong><hr>Grammar-derived, not individually manuscript-attested. Source: '+safe(model.lemmaSource);
     rows.push([guid('paradigm|'+lemma+'|'+ti+'|'+pi),prompt,back,'Nahuatl Tlahtolli Paradigm GrammarDerived']);
    }
- }else for(const w of words){
+ }else for(const w of vocabulary()){
   if(!w.word||!w.meaning)continue;
+  if(w.practiceId){
+   const detail='<hr>'+safe(w.variety)+' · '+safe(w.pos)+'<br>'+safe(w.source);
+   rows.push([guid(w.practiceId),reverse?w.meaning:w.word,safe(reverse?w.word:w.meaning)+detail,'Tlahtolli '+(w.variety==='Indonesian'?'Indonesian':'Nahuatl Numbers')]);
+   continue;
+  }
   const back='<strong>'+safe(w.meaning)+'</strong><hr>'+safe(w.pos)+
    '<br>Historic spelling: '+safe(w.original||'not recorded')+
    '<br>Verification: '+safe(w.status)+

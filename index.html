@@ -376,9 +376,11 @@ details[open]>.summary-arrow,details[open]>summary .summary-arrow{transform:rota
 
 <section id="studyView" class="hidden" role="tabpanel" aria-labelledby="tabStudy">
  <div class="panel study-panel">
-   <div class="panelhead"><span class="eyebrow">Momachtia · Practice</span><h3>Personal spaced repetition</h3><p>Review words from the published dictionary; study progress is stored on this browser only. A successful recall does not independently verify its grammar.</p></div>
+   <div class="panelhead"><span class="eyebrow">Momachtia · Practice</span><h3>Personal spaced repetition</h3><p>Mix Classical Nahuatl numbers with Indonesian words ranked by subtitle frequency. Use “Added” order for ranked introductions. Switching decks keeps your reviews.</p></div>
    <div class="study-inner"><div class="study-stats" id="studyStats" aria-live="polite"></div>
-    <div class="study-controls"><label for="studyDirection">Practice direction</label><select id="studyDirection"><option value="nh-en">Nahuatl → English</option><option value="en-nh">English → Nahuatl</option></select><label for="studySubset">Study set</label><select id="studySubset"><option value="due">Due + new words</option><option value="dueOnly">Due reviews only</option><option value="all">Any dictionary word</option></select><button type="button" class="btn" id="studyExport">↓ Export study records · CSV</button><button type="button" class="btn warn" id="studyReset">Reset study progress…</button></div>
+    <div class="study-controls"><label for="studyDeck">Deck</label><select id="studyDeck"><option value="dictionary">Nahuatl dictionary</option><option value="mixed">Numbers + Indonesian · 70</option><option value="numbers">Classical Nahuatl · 1–20</option><option value="indonesian">Indonesian · Top 50</option></select>
+    <button class="btn" type="button" id="freshMix">Start fresh · Numbers + Indonesian</button>
+    <label for="studyDirection">Practice direction</label><select id="studyDirection"><option value="nh-en">Nahuatl → English</option><option value="en-nh">English → Nahuatl</option></select><label for="studySubset">Study set</label><select id="studySubset"><option value="due">Due + new words</option><option value="dueOnly">Due reviews only</option><option value="all">Any card in this deck</option></select><button type="button" class="btn" id="studyExport">↓ Export study records · CSV</button><button type="button" class="btn warn" id="studyReset">Reset study progress…</button></div>
     <div class="study-card" id="studyCard" aria-live="polite"></div>
     <p class="readerhint">Repeat intervals are approximate learning reminders, not an assessment of vocabulary mastery. Review records are included in full-project JSON backups; they aren't synchronized to GitHub or other devices.</p>
    </div>
@@ -1141,9 +1143,105 @@ function sanitizeStudyRecords(input){
 let studyRecords=sanitizeStudyRecords(readLocalJson(studyStorageKey,{}));
 let studyCurrentKey='',studyRevealed=false;
 function saveStudyRecords(){try{localStorage.setItem(studyStorageKey,JSON.stringify(studyRecords));window.dispatchEvent(new Event('tlahtolli:studySaved'));return true;}catch{message('Study progress could not be saved. Export a full project backup.');return false;}}
-function studyKey(w){return pubKey(w)+($('studyDirection')?.value==='en-nh'?'§reverse':'')}
+// Study-only cards. These never enter words, the translator, or dictionary edits.
+const numberCards='ce|ōme|ēyi|nāhui|mācuīlli|chicuace|chicōme|chicuēyi|chiucnāhui|mahtlāctli|mahtlāctli once|mahtlāctli omōme|mahtlāctli omēyi|mahtlāctli onnāhui|caxtōlli|caxtōlli oncē|caxtōlli omōme|caxtōlli omēyi|caxtōlli onnāhui|cempōhualli'.split('|').map((word,i)=>({
+ word,meaning:String(i+1),variety:'Classical Nahuatl',pos:'Cardinal number',practiceId:'practice§nah§'+(i+1),
+ source:'https://www.omniglot.com/language/numbers/nahuatl-classical.htm'
+}));
+// FrequencyWords 2018, Indonesian OpenSubtitles ranks 1–50. Original short study glosses.
+const indonesianCards=`aku|I, me (informal)
+kau|you (familiar, short form)
+yang|who, which, that (relative marker)
+tidak|no, not (negates verbs or adjectives)
+ini|this
+itu|that
+dan|and
+dia|he, she, him, her
+di|in, at (location)
+akan|will, going to
+apa|what
+kita|we, us (including you)
+untuk|for, in order to
+bisa|can, be able to
+ada|there is, exist
+tak|not (short form)
+mereka|they, them
+Anda|you (formal)
+tahu|know
+dengan|with, by means of
+saya|I, me (polite)
+dari|from
+ya|yes
+tapi|but
+kami|we, us (excluding you)
+ke|to, toward
+harus|must, have to
+sudah|already
+kamu|you (informal singular)
+adalah|is, am, are (linking word)
+orang|person, people
+saja|just, only (often follows a word)
+seperti|like, such as
+ingin|want
+jika|if
+pergi|go, leave
+hanya|only (usually before what it limits)
+semua|all, everyone
+sekarang|now
+sini|here
+jadi|become, so
+dalam|inside, deep
+bukan|not (negates a noun or identity)
+baik|good, fine
+bagaimana|how
+jangan|do not (command)
+lagi|again, more
+punya|have, own
+lebih|more (comparison)
+oh|oh (exclamation)`.split('\n').map((line,i)=>{
+ const [word,meaning]=line.split('|');
+ return {word,meaning,variety:'Indonesian',pos:'Subtitle frequency #'+(i+1),practiceId:'practice§id§'+word.toLowerCase(),
+ source:'https://github.com/hermitdave/FrequencyWords/blob/master/content/2018/id/id_50k.txt'};
+});
+const mixedCards=indonesianCards.flatMap((w,i)=>numberCards[i]?[numberCards[i],w]:[w]);
+function studyWords(){
+ switch($('studyDeck').value){
+  case 'numbers':return numberCards;
+  case 'indonesian':return indonesianCards;
+  case 'mixed':return mixedCards;
+  default:return words;
+ }
+}
+const deckPreference='tlahtolli_practice_deck_v1';
+function setPracticeDeck(value){
+ const deck=$('studyDeck');
+ deck.value=value;
+ if(!deck.value)deck.value='dictionary';
+ const custom=deck.value!=='dictionary';
+ const options=$('studyDirection').options;
+ options[0].text=custom?'Word → meaning':'Nahuatl → English';
+ options[1].text=custom?'Meaning → word':'English → Nahuatl';
+ studyCurrentKey='';studyRevealed=false;
+}
+try{setPracticeDeck(localStorage.getItem(deckPreference))}catch{setPracticeDeck('dictionary')}
+$('studyDeck').onchange=()=>{
+ setPracticeDeck($('studyDeck').value);
+ try{localStorage.setItem(deckPreference,$('studyDeck').value)}catch{message('This deck selection only lasts for this session.')}
+ renderStudy();
+};
+$('freshMix').onclick=()=>{
+ if(!confirm('Erase ALL local vocabulary and conjugation reviews in this browser and start the 70-card mix? Dictionary edits are safe. Cloud records are not deleted and may sync back.'))return;
+ const previous=studyRecords;
+ studyRecords={};
+ if(!saveStudyRecords()){studyRecords=previous;return}
+ TlahtolliSRS.clearSession();
+ drillCurrentKey='';drillRevealed=false;
+ $('studyDirection').value='nh-en';$('studySubset').value='due';
+ $('studyDeck').value='mixed';$('studyDeck').onchange();renderDrill();
+};
+function studyKey(w){return (w.practiceId||pubKey(w))+($('studyDirection')?.value==='en-nh'?'§reverse':'')}
 function studyQueue(){const now=Date.now();const mode=$('studySubset').value;
- const arr=words.filter(w=>w.word&&w.meaning).filter(w=>{
+ const arr=studyWords().filter(w=>w.word&&w.meaning).filter(w=>{
   const r=studyRecords[studyKey(w)];return mode==='all'||(mode==='dueOnly'?r&&r.due<=now:!r||r.due<=now);
  });
  return arr.sort((a,b)=>{
@@ -1152,19 +1250,19 @@ function studyQueue(){const now=Date.now();const mode=$('studySubset').value;
  });
 }
 function studyStatistics(){const now=Date.now();let known=0,due=0;
- for(const w of words){const r=studyRecords[studyKey(w)];if(r){known++;if(r.due<=now)due++;}}
- return {known,due,newWords:words.length-known};
+ for(const w of studyWords()){const r=studyRecords[studyKey(w)];if(r){known++;if(r.due<=now)due++;}}
+ return {known,due,newWords:studyWords().length-known};
 }
 function renderStudy(){const stat=$('studyStats'),card=$('studyCard');if(!stat||!card)return;
- const x=studyStatistics();stat.innerHTML=[[words.length,'Dictionary words'],[x.known,'Previously reviewed'],[x.due,'Due reviews'],[x.newWords,'New words']].map(([n,label])=>`<div class="study-metric"><strong>${n}</strong><span>${safe(label)}</span></div>`).join('');
- const queue=studyQueue();let current=words.find(w=>studyKey(w)===studyCurrentKey);
+ const x=studyStatistics();stat.innerHTML=[[studyWords().length,$('studyDeck').value==='dictionary'?'Dictionary words':'Deck cards'],[x.known,'Previously reviewed'],[x.due,'Due reviews'],[x.newWords,'New words']].map(([n,label])=>`<div class="study-metric"><strong>${n}</strong><span>${safe(label)}</span></div>`).join('');
+ const queue=studyQueue();let current=studyWords().find(w=>studyKey(w)===studyCurrentKey);
  if(!current||!queue.some(w=>studyKey(w)===studyCurrentKey)){current=queue[0];studyRevealed=false;studyCurrentKey=current?studyKey(current):'';}
- if(!current){card.innerHTML='<h3>All caught up for this filter</h3><p>No cards are due. Switch the study set to “Any dictionary word” to practice more.</p>';return;}
+ if(!current){card.innerHTML='<h3>All caught up for this filter</h3><p>No cards are due. Switch the study set to “Any card in this deck” to practice more.</p>';return;}
  const dir=$('studyDirection').value,front=dir==='nh-en'?current.word:current.meaning,back=dir==='nh-en'?current.meaning:current.word;
  const r=studyRecords[studyCurrentKey];const source=validUrl(current.source);
  card.innerHTML=`<div class="study-progress">${queue.length} cards in current queue · ${r?'Reviewed '+r.reps+' time(s)':'First encounter'}</div>
-  <div class="study-prompt"><span>${dir==='nh-en'?'Translate from Nahuatl':'Recall the Classical Nahuatl headword'}</span><h3>${safe(front)}</h3></div>
-  ${studyRevealed?`<div class="study-answer"><strong>${safe(back)}</strong><p>${safe(current.pos||'part of speech unrecorded')} · ${safe(current.animacy==='not_applicable'?'animacy n/a':current.animacy||'animacy unknown')}</p>${source?`<a target="_blank" rel="noopener noreferrer" href="${safe(source)}">Lexical source ↗</a>`:''}<p class="readerhint">These dictionary values may still lack field-specific verification. Consult Evidence · Sources.</p></div>
+  <div class="study-prompt"><span>${current.practiceId?(dir==='nh-en'?'Translate from ':'Recall in ')+current.variety:(dir==='nh-en'?'Translate from Nahuatl':'Recall the Classical Nahuatl headword')}</span><h3>${safe(front)}</h3></div>
+  ${studyRevealed?`<div class="study-answer"><strong>${safe(back)}</strong>${current.practiceId?`<p>${safe(current.pos)} · <a href="${safe(source)}" target="_blank" rel="noopener noreferrer">Source ↗</a></p>`:`<p>${safe(current.pos||'part of speech unrecorded')} · ${safe(current.animacy==='not_applicable'?'animacy n/a':current.animacy||'animacy unknown')}</p>${source?`<a target="_blank" rel="noopener noreferrer" href="${safe(source)}">Lexical source ↗</a>`:''}<p class="readerhint">These dictionary values may still lack field-specific verification. Consult Evidence · Sources.</p>`}</div>
   <div class="study-grades"><button type="button" data-study-grade="again" class="btn warn">Again</button><button type="button" data-study-grade="hard" class="btn">Hard</button><button type="button" data-study-grade="good" class="btn primary">Good</button><button type="button" data-study-grade="easy" class="btn">Easy</button></div>`:`<button type="button" class="btn primary" id="studyReveal">Reveal answer · Xitlachia</button>`}`;
  const reveal=$('studyReveal');if(reveal)reveal.onclick=()=>{studyRevealed=true;renderStudy()};
  for(const b of card.querySelectorAll('[data-study-grade]'))b.onclick=()=>gradeStudy(b.dataset.studyGrade);
@@ -1183,7 +1281,7 @@ function gradeStudy(grade){const key=studyCurrentKey;if(!key)return;
 $('studyDirection').onchange=()=>{studyRevealed=false;renderStudy()};
 $('studySubset').onchange=()=>{studyCurrentKey='';studyRevealed=false;renderStudy()};
 $('studyExport').onclick=()=>{const rows=[['Lemma key','Headword','Reviews','Lapses','Last reviewed (ISO)','Next due (ISO)']];
- for(const w of words){const key=studyKey(w),r=studyRecords[key];if(!r)continue;rows.push([key,w.word,r.reps,r.lapses,r.last?new Date(r.last).toISOString():'',new Date(r.due).toISOString()]);} for(const [key,r] of Object.entries(studyRecords).filter(([k])=>k.startsWith('paradigm§'))){rows.push([key,'Paradigm card',r.reps,r.lapses,r.last?new Date(r.last).toISOString():'',new Date(r.due).toISOString()]);}
+ for(const w of studyWords()){const key=studyKey(w),r=studyRecords[key];if(!r)continue;rows.push([key,w.word,r.reps,r.lapses,r.last?new Date(r.last).toISOString():'',new Date(r.due).toISOString()]);} for(const [key,r] of Object.entries(studyRecords).filter(([k])=>k.startsWith('paradigm§'))){rows.push([key,'Paradigm card',r.reps,r.lapses,r.last?new Date(r.last).toISOString():'',new Date(r.due).toISOString()]);}
  download('tlahtolli-study-records.csv',rowsToText(rows,','),'text/csv');};
 $('studyReset').onclick=()=>{if(!confirm('Delete ALL vocabulary AND conjugation study schedules on this browser? Back up first. Dictionary entries are not affected.'))return;studyRecords={};studyCurrentKey='';studyRevealed=false;drillCurrentKey='';drillRevealed=false;saveStudyRecords();renderStudy();renderDrill();message('Local vocabulary and conjugation study schedules reset.');};
 
@@ -2511,11 +2609,12 @@ function storeSession(){
  try{sessionStorage.setItem(SESSION_KEY,JSON.stringify([...sessionRetries]));}catch{}
 }
 function retryReady(key,now){const r=sessionRetries.get(key);return !!r&&r.at<=now;}
+function vocabulary(){return typeof studyWords==='function'?studyWords():words}
 function waiting(mode,now=Date.now()){
  const filter=$(mode==='words'?'studySubset':'drillSubset').value;
  if(filter==='all')return null;
  const keys=[];
- if(mode==='words')for(const w of words)if(w.word&&w.meaning)keys.push(studyKey(w));
+ if(mode==='words')for(const w of vocabulary())if(w.word&&w.meaning)keys.push(studyKey(w));
  else for(const [lemma,m] of Object.entries(FULL_VERB_PARADIGMS)){
   if($('drillVerb').value!=='all'&&$('drillVerb').value!==lemma)continue;
   for(let ti=0;ti<($('drillScope').value==='core'?4:10);ti++)for(let pi=0;pi<6;pi++){
@@ -2531,7 +2630,7 @@ function waiting(mode,now=Date.now()){
  }
  return count?{count,next}:null;
 }
-function clearSession(){sessionRetries.clear();storeSession();}
+function clearSession(){undo=null;excluded.clear();sessionRetries.clear();storeSession();}
 
 function allowed(key,r,filter,stats,now){
  if(phase(r)==='suspended'||r?.suspended||excluded.has(key))return false;
@@ -2555,7 +2654,7 @@ function sort(a,b,ka,kb){
 }
 function queueWords(now=Date.now()){
  const stats=usage(studyRecords,now),filter=$('studySubset').value;
- const list=words.filter(w=>w.word&&w.meaning&&allowed(studyKey(w),studyRecords[studyKey(w)],filter,stats,now))
+ const list=vocabulary().filter(w=>w.word&&w.meaning&&allowed(studyKey(w),studyRecords[studyKey(w)],filter,stats,now))
   .sort((a,b)=>sort(a.word,b.word,studyRecords[studyKey(a)],studyRecords[studyKey(b)]));
  if(filter==='all')return list;
  let remaining=Math.max(0,opts.newLimit-stats.introduced);
@@ -2653,8 +2752,13 @@ function exportAnki(paradigms=false){
     const back='<strong>'+safe(model.cells[ti][pi])+'</strong><hr>Grammar-derived, not individually manuscript-attested. Source: '+safe(model.lemmaSource);
     rows.push([guid('paradigm|'+lemma+'|'+ti+'|'+pi),prompt,back,'Nahuatl Tlahtolli Paradigm GrammarDerived']);
    }
- }else for(const w of words){
+ }else for(const w of vocabulary()){
   if(!w.word||!w.meaning)continue;
+  if(w.practiceId){
+   const detail='<hr>'+safe(w.variety)+' · '+safe(w.pos)+'<br>'+safe(w.source);
+   rows.push([guid(w.practiceId),reverse?w.meaning:w.word,safe(reverse?w.word:w.meaning)+detail,'Tlahtolli '+(w.variety==='Indonesian'?'Indonesian':'Nahuatl Numbers')]);
+   continue;
+  }
   const back='<strong>'+safe(w.meaning)+'</strong><hr>'+safe(w.pos)+
    '<br>Historic spelling: '+safe(w.original||'not recorded')+
    '<br>Verification: '+safe(w.status)+
@@ -2794,7 +2898,7 @@ return {DEFAULT,PRESETS,FIELDS,config,steps,schedule,midnight,usage,queueWords,q
  $('studyExport').onclick=()=>{
   const rows=[['Lemma key','Headword','Phase','Reviews','Lapses','Interval days','Ease','Last grade','Last reviewed ISO','Next due ISO','Suspended','Review history JSON']];
   for(const [key,r] of Object.entries(studyRecords)){
-   const w=words.find(word=>studyKey(word)===key);
+   const w=mixedCards.find(card=>card.practiceId===key.replace(/§reverse$/,''))||words.find(word=>pubKey(word)===key.replace(/§reverse$/,''));
    rows.push([key,w?.word||'Paradigm card',r.phase||'legacy',r.reps,r.lapses,r.interval||'',
     r.ease||'',r.lastGrade||'',r.last?new Date(r.last).toISOString():'',r.due?new Date(r.due).toISOString():'',
     r.suspended?'yes':'no',JSON.stringify(r.history||[])]);

@@ -376,7 +376,7 @@ details[open]>.summary-arrow,details[open]>summary .summary-arrow{transform:rota
 
 <section id="studyView" class="hidden" role="tabpanel" aria-labelledby="tabStudy">
  <div class="panel study-panel">
-   <div class="panelhead"><span class="eyebrow">Momachtia · Practice</span><h3>Personal spaced repetition</h3><p>Mix Classical Nahuatl numbers with Indonesian words ranked by subtitle frequency. Use “Added” order for ranked introductions. Switching decks keeps your reviews.</p></div>
+   <div class="panelhead"><span class="eyebrow">Momachtia · Practice</span><h3>Personal spaced repetition</h3><p>Classical Nahuatl numbers are shuffled when you open or refresh the app. Indonesian words retain their subtitle-frequency order when using “Added” order. Switching decks keeps your reviews.</p></div>
    <div class="study-inner"><div class="study-stats" id="studyStats" aria-live="polite"></div>
     <div class="study-controls"><label for="studyDeck">Deck</label><select id="studyDeck"><option value="dictionary">Nahuatl dictionary</option><option value="mixed">Numbers + Indonesian · 70</option><option value="numbers">Classical Nahuatl · 1–20</option><option value="indonesian">Indonesian · Top 50</option></select>
     <button class="btn" type="button" id="freshMix">Start fresh · Numbers + Indonesian</button>
@@ -1203,10 +1203,20 @@ oh|oh (exclamation)`.split('\n').map((line,i)=>{
  return {word,meaning,variety:'Indonesian',pos:'Subtitle frequency #'+(i+1),practiceId:'practice§id§'+word.toLowerCase(),
  source:'https://github.com/hermitdave/FrequencyWords/blob/master/content/2018/id/id_50k.txt'};
 });
-const mixedCards=indonesianCards.flatMap((w,i)=>numberCards[i]?[numberCards[i],w]:[w]);
+// Shuffle only the number cards once per page load. Keep each card's identity,
+// the Indonesian ranking, and the scheduler's due-date priorities intact.
+const numberStudyCards=numberCards.slice();
+for(let i=numberStudyCards.length-1;i>0;i--){
+ const j=Math.floor(Math.random()*(i+1));
+ [numberStudyCards[i],numberStudyCards[j]]=[numberStudyCards[j],numberStudyCards[i]];
+}
+if(numberStudyCards.every((w,i)=>w===numberCards[i])){
+ [numberStudyCards[0],numberStudyCards[1]]=[numberStudyCards[1],numberStudyCards[0]];
+}
+const mixedCards=indonesianCards.flatMap((w,i)=>numberStudyCards[i]?[numberStudyCards[i],w]:[w]);
 function studyWords(){
  switch($('studyDeck').value){
-  case 'numbers':return numberCards;
+  case 'numbers':return numberStudyCards;
   case 'indonesian':return indonesianCards;
   case 'mixed':return mixedCards;
   default:return words;

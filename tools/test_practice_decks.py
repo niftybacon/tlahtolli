@@ -23,9 +23,15 @@ with sync_playwright() as pw:
     page.click('#freshMix')
     assert page.evaluate('Object.keys(studyRecords).length') == 0
     assert page.evaluate('new Set(studyWords().map(studyKey)).size') == 70
-    assert page.inner_text('.study-prompt h3') == 'ce'
+    number_order = page.evaluate('numberStudyCards.map(w=>Number(w.meaning))')
+    assert sorted(number_order) == list(range(1, 21))
+    assert number_order != list(range(1, 21))
+    assert page.evaluate('numberStudyCards.every(w=>numberCards[Number(w.meaning)-1]===w)')
+    assert page.evaluate('mixedCards.filter(w=>w.variety==="Indonesian").map(w=>w.practiceId).join() === indonesianCards.map(w=>w.practiceId).join()')
+    assert page.evaluate('mixedCards.filter(w=>w.variety==="Classical Nahuatl").map(w=>Number(w.meaning))') == number_order
+    assert page.inner_text('.study-prompt h3') == page.evaluate('numberStudyCards[0].word')
     page.click('#studyReveal')
-    assert page.inner_text('.study-answer strong') == '1'
+    assert page.inner_text('.study-answer strong') == str(number_order[0])
     page.click('[data-study-grade=good]')
     assert page.inner_text('.study-prompt h3') == 'aku'
     page.click('#studyReveal')
@@ -35,13 +41,18 @@ with sync_playwright() as pw:
     page.reload()
     page.click('#tabStudy')
     assert page.input_value('#studyDeck') == 'mixed'
+    new_order = page.evaluate('numberStudyCards.map(w=>Number(w.meaning))')
+    assert sorted(new_order) == list(range(1, 21))
+    assert new_order != number_order
+    assert new_order != list(range(1, 21))
     assert page.evaluate('studyStatistics().known') == 2
     for deck, size in [('indonesian',50),('numbers',20)]:
         page.select_option('#studyDeck',deck)
         assert page.evaluate('studyWords().length') == size
         assert page.evaluate('studyStatistics().known') == 1
     page.select_option('#studyDirection','en-nh')
-    assert page.inner_text('.study-prompt h3') == '1'
+    assert page.inner_text('.study-prompt h3') == str(new_order[0])
+    assert page.evaluate('studyWords().map(w=>Number(w.meaning))') == new_order
     assert page.evaluate('studyStatistics().known') == 0
     assert not errors, errors
     browser.close()
